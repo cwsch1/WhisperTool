@@ -1,0 +1,71 @@
+# =======================================================
+# === 1. 项目特定忽略 (最重要的部分) ===
+# =======================================================
+
+# 忽略所有巨大的模型文件
+*.bin
+
+# 忽略所有 Windows 库文件和可执行文件
+*.dll
+*.exe
+
+
+# =======================================================
+# === 2. Python 项目通用忽略 ===
+# =======================================================
+
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller spec文件
+*.spec
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# IDE and Editor specific files
+.idea/
+.vscode/
+
+
+# =======================================================
+# === 3. 程序运行时生成的文件 ===
+# =======================================================
+
+# 用户个人配置文件
+config.json
+
+# 临时音频文件
+*_temp_audio.wav
+
+# Windows thumbnail cache
+Thumbs.db
