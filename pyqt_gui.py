@@ -1,5 +1,17 @@
+# --- 启动画面代码，必须放在所有 import 之前 ---
+try:
+    import pyi_splash
+
+    # 你可以在这里更新启动画面的文字，如果需要的话
+    # pyi_splash.update_text("正在加载...")
+    pyi_splash.close()
+except ImportError:
+    # 在非打包环境下运行时，会安全地跳过
+    pass
+# --- 启动画面代码结束 ---
+
 # -*- coding: utf-8 -*-
-# 文件名: whisper_gui_v1.6.py (多语言支持) - 最终修复版
+# 文件名: whisper_gui_v1.6.py (多语言支持) - 最终打包版
 
 import sys
 import os
@@ -17,15 +29,19 @@ from PyQt6.QtGui import QIcon
 # --- 全局配置 ---
 def get_resource_path():
     if getattr(sys, 'frozen', False):
+        # 如果是打包后的程序，返回临时解压目录 _MEIPASS
         return sys._MEIPASS
     else:
+        # 如果是直接运行的 .py 文件，返回文件所在目录
         return os.path.dirname(os.path.abspath(__file__))
 
 
 def get_executable_directory():
     if getattr(sys, 'frozen', False):
+        # 返回 .exe 文件所在的目录
         return os.path.dirname(sys.executable)
     else:
+        # 返回 .py 文件所在的目录
         return os.path.dirname(os.path.abspath(__file__))
 
 
@@ -46,7 +62,6 @@ class Translator:
             with open(TRANSLATIONS_FILE, 'r', encoding='utf-8') as f:
                 self.translations = json.load(f)
         except Exception as e:
-            # 在GUI完全加载前显示错误
             app_temp = QApplication.instance() or QApplication(sys.argv)
             msg_box = QMessageBox()
             msg_box.setIcon(QMessageBox.Icon.Critical)
@@ -70,7 +85,6 @@ class Translator:
             text = self.translations[self.language].get(key, f"<{key}>")
             return text.format(**kwargs)
         except KeyError:
-            # 如果语言不存在，回退到英语
             text = self.translations["en"].get(key, f"<{key}>")
             return text.format(**kwargs)
         except Exception:
@@ -94,19 +108,15 @@ class Worker(QThread):
 
     def tr(self, key, **kwargs):
         """Worker线程内部使用的健壮的翻译函数"""
-        # 步骤1: 安全地获取翻译模板字符串，优先当前语言，然后回退到英语
         lang_dict = self.translations.get(self.language, self.translations.get("en", {}))
         text_template = lang_dict.get(key)
 
-        # 如果当前语言没有这个key，则直接从英语中获取
         if text_template is None:
             text_template = self.translations.get("en", {}).get(key, f"<{key}>")
 
-        # 步骤2: 安全地格式化字符串
         try:
             return text_template.format(**kwargs)
         except (KeyError, ValueError) as e:
-            # 如果格式化失败 (比如占位符和参数不匹配), 返回一个明确的错误信息而不是崩溃
             return f"<translation format error for key '{key}': {e}>"
 
     def run(self):
@@ -210,20 +220,14 @@ def save_config(data):
 class App(QWidget):
     def __init__(self, translator):
         super().__init__()
-
         self.translator = translator
-
         self.setGeometry(200, 200, 800, 700)
         icon_path = os.path.join(EXECUTABLE_DIR, 'icon.ico')
         if os.path.exists(icon_path): self.setWindowIcon(QIcon(icon_path))
-
         self.video_path = ""
         self.model_path = ""
         self.worker_thread = None
-
         main_layout = QVBoxLayout(self)
-
-        # --- 语言选择区域 ---
         lang_layout = QHBoxLayout()
         lang_layout.addStretch()
         self.lang_combo = QComboBox()
@@ -233,12 +237,9 @@ class App(QWidget):
                 self.lang_combo.addItem(name, code)
         lang_layout.addWidget(self.lang_combo)
         main_layout.addLayout(lang_layout)
-
-        # --- 选择文件区域 ---
         selection_frame = QFrame(self)
         selection_layout = QVBoxLayout(selection_frame)
         selection_frame.setFrameShape(QFrame.Shape.StyledPanel)
-
         video_layout = QHBoxLayout()
         self.btn_select_video = QPushButton()
         self.btn_select_video.setMinimumHeight(35)
@@ -247,7 +248,6 @@ class App(QWidget):
         video_layout.addWidget(self.btn_select_video)
         video_layout.addWidget(self.video_label, 1)
         selection_layout.addLayout(video_layout)
-
         model_layout = QHBoxLayout()
         self.btn_select_model = QPushButton()
         self.btn_select_model.setMinimumHeight(35)
@@ -260,48 +260,35 @@ class App(QWidget):
         model_layout.addWidget(self.btn_download_model)
         selection_layout.addLayout(model_layout)
         main_layout.addWidget(selection_frame)
-
-        # --- 高级参数设置区域 ---
         options_frame = QFrame(self)
         options_layout = QHBoxLayout(options_frame)
         options_frame.setFrameShape(QFrame.Shape.StyledPanel)
-
         self.temp_label = QLabel()
         self.temp_input = QDoubleSpinBox()
         self.temp_input.setRange(0.0, 1.0)
         self.temp_input.setSingleStep(0.1)
         self.temp_input.setValue(0.4)
-
         self.keep_audio_checkbox = QCheckBox()
-
         options_layout.addWidget(self.temp_label)
         options_layout.addWidget(self.temp_input)
         options_layout.addStretch(1)
         options_layout.addWidget(self.keep_audio_checkbox)
         main_layout.addWidget(options_frame)
-
-        # --- 开始按钮和日志 ---
         self.btn_start = QPushButton()
         self.btn_start.setMinimumHeight(45)
         self.btn_start.setStyleSheet(
             "font-size: 16px; font-weight: bold; color: white; background-color: #007BFF; border-radius: 5px;")
-
         self.status_box = QTextEdit(self)
         self.status_box.setReadOnly(True)
-
         self.log_label = QLabel()
         main_layout.addWidget(self.btn_start)
         main_layout.addWidget(self.log_label)
         main_layout.addWidget(self.status_box, 1)
-
-        # --- 信号连接 ---
         self.lang_combo.currentTextChanged.connect(self.change_language)
         self.btn_select_video.clicked.connect(self.select_video)
         self.btn_select_model.clicked.connect(self.select_model)
         self.btn_start.clicked.connect(self.start_processing)
         self.btn_download_model.clicked.connect(self.open_model_download_page)
-
-        # --- 初始化 ---
         self.load_settings()
         self.retranslate_ui()
 
@@ -321,7 +308,6 @@ class App(QWidget):
         self.log_label.setText(tr("log_label"))
         if self.video_path: self.video_label.setText(
             tr("video_label_selected", filename=os.path.basename(self.video_path)))
-        # 模型标签的文本在 load_settings 中根据不同情况（默认/上次使用）设置
 
     def change_language(self):
         lang_code = self.lang_combo.currentData()
@@ -330,7 +316,6 @@ class App(QWidget):
             self.retranslate_ui()
             save_config({'last_language': lang_code})
             self.status_box.setText(self.translator.tr("welcome_message"))
-            # 重新加载模型标签文本以匹配新语言
             self.update_model_label_text()
 
     def select_video(self):
@@ -352,7 +337,7 @@ class App(QWidget):
             self.model_path = path
             self.model_label.setText(self.translator.tr("model_label_selected", filename=os.path.basename(path)))
             self.model_label.setStyleSheet("color: #006400;")
-            self.is_last_used_model = False  # 标记为用户手动选择
+            self.is_last_used_model = False
 
     def open_model_download_page(self):
         url = "https://huggingface.co/ggerganov/whisper.cpp/tree/main"
@@ -361,26 +346,20 @@ class App(QWidget):
 
     def load_settings(self):
         config = load_config()
-
-        last_lang = config.get('last_language', 'zh')  # 默认中文
+        last_lang = config.get('last_language', 'zh')
         self.translator.set_language(last_lang)
         index = self.lang_combo.findData(last_lang)
-        if index != -1:
-            self.lang_combo.setCurrentIndex(index)
-
+        if index != -1: self.lang_combo.setCurrentIndex(index)
         last_temp = config.get('last_temperature', 0.4)
         last_keep_audio = config.get('last_keep_audio', False)
         self.temp_input.setValue(last_temp)
         self.keep_audio_checkbox.setChecked(last_keep_audio)
-
         self.status_box.setText(self.translator.tr("welcome_message"))
         self.update_model_label_text(is_initial_load=True)
 
     def update_model_label_text(self, is_initial_load=False):
         tr = self.translator.tr
         config = load_config()
-
-        # 仅在初次加载时检查上次使用的模型
         if is_initial_load:
             last_model_path = config.get('last_model_path')
             if last_model_path and os.path.exists(last_model_path):
@@ -389,16 +368,13 @@ class App(QWidget):
                 self.model_label.setStyleSheet("color: #006400;")
                 self.status_box.append(tr("config_loaded_success"))
                 return
-
-        # 如果没有上次使用的模型，或者不是初次加载（例如切换语言），则检查默认模型
         found_models = [f for f in os.listdir(EXECUTABLE_DIR) if f.endswith('.bin')]
         if not self.model_path and not found_models:
             self.model_label.setText(tr("model_label_initial"))
             self.model_label.setStyleSheet("color: #555;")
             if is_initial_load: self.status_box.append(tr("model_not_found_prompt"))
             return
-
-        if not self.model_path:  # 如果当前没有模型路径，则加载默认
+        if not self.model_path:
             default_model_name = 'ggml-large-v3-q5_0.bin'
             if default_model_name in found_models:
                 model_to_load = default_model_name
@@ -415,20 +391,15 @@ class App(QWidget):
         if not self.video_path or not self.model_path:
             QMessageBox.warning(self, tr("warning_title"), tr("warning_select_files"))
             return
-
         temperature = self.temp_input.value()
         keep_audio = self.keep_audio_checkbox.isChecked()
-
         self.btn_start.setEnabled(False)
         self.btn_start.setText(tr("start_btn_running"))
         self.status_box.clear()
-
-        # 直接传递整个翻译字典和当前语言代码，更稳定
         all_translations = self.translator.translations
         current_language = self.translator.language
-        self.worker_thread = Worker(self.video_path, self.model_path, temperature, keep_audio,
-                                    all_translations, current_language)
-
+        self.worker_thread = Worker(self.video_path, self.model_path, temperature, keep_audio, all_translations,
+                                    current_language)
         self.worker_thread.progress.connect(self.update_status)
         self.worker_thread.finished.connect(self.on_finished)
         self.worker_thread.start()
@@ -441,22 +412,16 @@ class App(QWidget):
         tr = self.translator.tr
         self.btn_start.setEnabled(True)
         self.btn_start.setText(tr("start_btn"))
-
         if success:
-            save_config({
-                'last_video_dir': os.path.dirname(self.video_path),
-                'last_model_path': self.model_path,
-                'last_temperature': self.temp_input.value(),
-                'last_keep_audio': self.keep_audio_checkbox.isChecked(),
-                'last_language': self.translator.language
-            })
-
+            save_config({'last_video_dir': os.path.dirname(self.video_path), 'last_model_path': self.model_path,
+                         'last_temperature': self.temp_input.value(),
+                         'last_keep_audio': self.keep_audio_checkbox.isChecked(),
+                         'last_language': self.translator.language})
         self.status_box.append(tr("task_finished_banner"))
         if success:
             QMessageBox.information(self, tr("finish_title_success"), message)
         else:
             QMessageBox.critical(self, tr("finish_title_fail"), message)
-
         self.worker_thread = None
 
     def closeEvent(self, event):
@@ -477,7 +442,7 @@ class App(QWidget):
 
 if __name__ == '__main__':
     app = QApplication(sys.argv)
-    translator = Translator()  # 先创建翻译器实例
-    ex = App(translator)  # 将实例传递给主窗口
+    translator = Translator()
+    ex = App(translator)
     ex.show()
     sys.exit(app.exec())
