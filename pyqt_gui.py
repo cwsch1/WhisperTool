@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 文件名: whisper_gui_v1.6.py (多语言支持)
+# 文件名: whisper_gui_v1.6.py (多语言支持) - 最终修复版
 
 import sys
 import os
@@ -82,24 +82,42 @@ class Worker(QThread):
     progress = pyqtSignal(str)
     finished = pyqtSignal(str, bool)
 
-    def __init__(self, video_path, model_path, temperature, keep_audio, trans_dict):
+    def __init__(self, video_path, model_path, temperature, keep_audio, all_translations, language):
         super().__init__()
         self.video_path = video_path
         self.model_path = model_path
         self.temperature = temperature
         self.keep_audio = keep_audio
-        self.trans = trans_dict  # 接收一个包含所有需要字符串的字典
+        self.translations = all_translations
+        self.language = language
         self.is_running = True
+
+    def tr(self, key, **kwargs):
+        """Worker线程内部使用的健壮的翻译函数"""
+        # 步骤1: 安全地获取翻译模板字符串，优先当前语言，然后回退到英语
+        lang_dict = self.translations.get(self.language, self.translations.get("en", {}))
+        text_template = lang_dict.get(key)
+
+        # 如果当前语言没有这个key，则直接从英语中获取
+        if text_template is None:
+            text_template = self.translations.get("en", {}).get(key, f"<{key}>")
+
+        # 步骤2: 安全地格式化字符串
+        try:
+            return text_template.format(**kwargs)
+        except (KeyError, ValueError) as e:
+            # 如果格式化失败 (比如占位符和参数不匹配), 返回一个明确的错误信息而不是崩溃
+            return f"<translation format error for key '{key}': {e}>"
 
     def run(self):
         temp_audio_path = ""
         try:
             if not os.path.exists(FFMPEG_EXE):
-                raise FileNotFoundError(self.trans["worker_error_ffmpeg_not_found"])
+                raise FileNotFoundError(self.tr("worker_error_ffmpeg_not_found"))
             if not os.path.exists(WHISPER_EXE):
-                raise FileNotFoundError(self.trans["worker_error_whisper_not_found"])
+                raise FileNotFoundError(self.tr("worker_error_whisper_not_found"))
 
-            self.progress.emit(self.trans["worker_step1"])
+            self.progress.emit(self.tr("worker_step1"))
             video_dir = os.path.dirname(self.video_path)
             video_basename = os.path.splitext(os.path.basename(self.video_path))[0]
             temp_audio_path = os.path.join(video_dir, f"{video_basename}_temp_audio.wav")
@@ -110,13 +128,14 @@ class Worker(QThread):
                            errors='ignore', creationflags=subprocess.CREATE_NO_WINDOW)
 
             if not os.path.exists(temp_audio_path):
-                raise FileNotFoundError(self.trans["worker_error_wav_not_created"])
+                raise FileNotFoundError(self.tr("worker_error_wav_not_created"))
 
-            self.progress.emit(self.trans["worker_step1_success"])
-            self.progress.emit(self.trans["worker_step2"])
-            self.progress.emit(self.trans["worker_model_info"].format(model_name=os.path.basename(self.model_path)))
-            self.progress.emit(self.trans["worker_temp_info"].format(temperature=self.temperature))
-            self.progress.emit(self.trans["worker_wait_prompt"])
+            self.progress.emit(self.tr("worker_step1_success"))
+            self.progress.emit(self.tr("worker_step2"))
+
+            self.progress.emit(self.tr("worker_model_info", model_name=os.path.basename(self.model_path)))
+            self.progress.emit(self.tr("worker_temp_info", temperature=self.temperature))
+            self.progress.emit(self.tr("worker_wait_prompt"))
 
             whisper_command = [WHISPER_EXE, '-m', self.model_path, '-f', temp_audio_path, '--temperature',
                                str(self.temperature), '-osrt']
@@ -132,11 +151,11 @@ class Worker(QThread):
 
             if not self.is_running:
                 process.terminate()
-                self.progress.emit(self.trans["worker_user_stopped"])
+                self.progress.emit(self.tr("worker_user_stopped"))
                 self.cleanup(temp_audio_path)
                 return
 
-            self.progress.emit(self.trans["worker_step3"])
+            self.progress.emit(self.tr("worker_step3"))
             srt_generated_path = temp_audio_path + '.srt'
             final_srt_path = os.path.join(video_dir, f"{video_basename}.srt")
 
@@ -144,26 +163,26 @@ class Worker(QThread):
                 if os.path.exists(final_srt_path): os.remove(final_srt_path)
                 os.rename(srt_generated_path, final_srt_path)
 
-                self.finished.emit(self.trans["worker_task_success"].format(srt_path=final_srt_path), True)
+                self.finished.emit(self.tr("worker_task_success", srt_path=final_srt_path), True)
             else:
-                raise FileNotFoundError(self.trans["worker_error_srt_not_found"])
+                raise FileNotFoundError(self.tr("worker_error_srt_not_found"))
 
         except Exception as e:
-            self.finished.emit(self.trans["worker_generic_error"].format(error=str(e)), False)
+            self.finished.emit(self.tr("worker_generic_error", error=str(e)), False)
         finally:
             if not self.keep_audio:
                 self.cleanup(temp_audio_path)
             else:
                 if temp_audio_path and os.path.exists(temp_audio_path):
-                    self.progress.emit(self.trans["worker_audio_kept"].format(audio_path=temp_audio_path))
+                    self.progress.emit(self.tr("worker_audio_kept", audio_path=temp_audio_path))
 
     def cleanup(self, path):
         if path and os.path.exists(path):
             try:
                 os.remove(path)
-                self.progress.emit(self.trans["worker_temp_file_deleted"].format(filename=os.path.basename(path)))
+                self.progress.emit(self.tr("worker_temp_file_deleted", filename=os.path.basename(path)))
             except Exception as e:
-                self.progress.emit(self.trans["worker_temp_file_delete_fail"].format(error=e))
+                self.progress.emit(self.tr("worker_temp_file_delete_fail", error=e))
 
     def stop(self):
         self.is_running = False
@@ -404,10 +423,12 @@ class App(QWidget):
         self.btn_start.setText(tr("start_btn_running"))
         self.status_box.clear()
 
-        trans_dict_for_worker = {key: tr(key) for key in self.translator.translations['en'] if
-                                 key.startswith('worker_')}
+        # 直接传递整个翻译字典和当前语言代码，更稳定
+        all_translations = self.translator.translations
+        current_language = self.translator.language
+        self.worker_thread = Worker(self.video_path, self.model_path, temperature, keep_audio,
+                                    all_translations, current_language)
 
-        self.worker_thread = Worker(self.video_path, self.model_path, temperature, keep_audio, trans_dict_for_worker)
         self.worker_thread.progress.connect(self.update_status)
         self.worker_thread.finished.connect(self.on_finished)
         self.worker_thread.start()
